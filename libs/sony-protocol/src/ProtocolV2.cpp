@@ -114,6 +114,26 @@ void ProtocolV2::setNoiseControl(const NoiseControlState& state) {
     uint8_t voice = state.focusOnVoice ? 1 : 0;
     uint8_t level = static_cast<uint8_t>(state.ambientLevel > 0 ? state.ambientLevel : 1);
 
+    if (_noiseControlLayout == NoiseControlLayout::Wh1000Xm6) {
+        uint8_t autoAmbient = 0;
+        uint8_t curLevel = 20;
+        try {
+            const auto current = _queryNoiseControl();
+            if (current.payload.size() >= 8) {
+                curLevel = current.payload[6];
+                autoAmbient = current.payload[7];
+            }
+        } catch (const SonyException&) {}
+        if (state.mode != NoiseControlMode::Ambient || state.ambientLevel < 1 || state.ambientLevel > 20) {
+            level = curLevel > 0 ? curLevel : 20;
+        }
+        _session.send(SonyFrame{
+            .type = DataType::DataMdr,
+            .payload = {0x68, 0x19, 0x01, effect, settingType, voice, level, autoAmbient, 0x00}
+        });
+        return;
+    }
+
     std::vector<uint8_t> payload = {
         0x68,
         0x17,
